@@ -9,6 +9,7 @@ from code_rag.config import Settings
 from code_rag.container import Container, build_container
 from code_rag.domain.models import SearchQuery
 from code_rag.embedding.hashing import HashingEmbedder, tokenize
+from code_rag.services.search import SearchService
 
 
 @pytest.fixture
@@ -47,6 +48,13 @@ def test_language_and_path_filters(indexed: Container) -> None:
     assert hits and all(hit.chunk.language == "java" for hit in hits)
     hits = indexed.search.search(SearchQuery("total", limit=5, path_prefix="web/"))
     assert hits and all(hit.chunk.path.startswith("web/") for hit in hits)
+
+
+def test_filters_widen_the_candidate_set_until_enough_hits(indexed: Container) -> None:
+    narrow = SearchService(indexed.embedder, indexed.vectors, indexed.chunks, overfetch=1)
+    hits = narrow.search(SearchQuery("shopping cart", limit=2, path_prefix="billing/"))
+    assert len(hits) == 2
+    assert all(hit.chunk.path.startswith("billing/") for hit in hits)
 
 
 def test_blank_query_returns_nothing(indexed: Container) -> None:

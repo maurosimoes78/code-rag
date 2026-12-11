@@ -23,17 +23,22 @@ class SearchService:
     def search(self, query: SearchQuery) -> list[SearchHit]:
         if not query.text.strip() or query.limit <= 0:
             return []
+        vector = self._embedder.embed_query(query.text)
         filtered = bool(query.language or query.path_prefix)
         candidates = query.limit * self._overfetch if filtered else query.limit
-        results = self._vectors.search(self._embedder.embed_query(query.text), candidates)
-        chunks = self._chunks.get_many([chunk_id for chunk_id, _ in results])
+        total = self._vectors.count()
+        while True:
+            hits = self._collect(query, self._vectors.search(vector, candidates))
+            # Filters are applied after retrieval: widen the candidate set until
+            # enough hits pass them or the whole index has been considered.
+            if len(hits) >= query.limit or candidates >= total:
+                return hits[: query.limit]
+            candidates *= 4
 
-        hits: list[SearchHit] = []
-        for chunk_id, score in results:
-            chunk = chunks.get(chunk_id)
-            if chunk is None or not _matches(chunk, query):
-                continue
-            hits.append(SearchHit(chunk, score))
-            if len(hits) == query.limit:
-                break
-        return hits
+    def _collect(self, query: SearchQuery, results: list[tuple[str, float]]) -> list[SearchHit]:
+        chunks = self._chunks.get_many([chunk_id for chunk_id, _ in results])
+        return [
+            SearchHit(chunks[chunk_id], score)
+            for chunk_id, score in results
+            if chunk_id in chunks and _matches(chunks[chunk_id], query)
+        ]
