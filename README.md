@@ -37,7 +37,9 @@ boundaries, and easy to run anywhere.
 - **Pluggable vector stores**: [FAISS](https://github.com/facebookresearch/faiss)
   in-process by default, [Qdrant](https://qdrant.tech/) (embedded or server)
   as an alternative.
-- **FastAPI** backend with background re-indexing and progress reporting.
+- **FastAPI** backend with background re-indexing and progress reporting;
+  searches keep being served from the last committed index while a run is in
+  progress.
 - **React + TypeScript UI** with syntax highlighting and real source line numbers.
 
 ## Architecture
@@ -105,7 +107,8 @@ so the rules exist in exactly one place.
    `module` chunks, split only at statement boundaries.
 
 Each chunk records its kind, its qualified symbol, its exact 1-based line range
-and its text, which is an exact slice of the source file.
+and its text: the source lines of that range, with line endings normalised to
+`\n` (invalid UTF-8 bytes are replaced with U+FFFD).
 
 ## Repository layout
 
@@ -130,7 +133,7 @@ examples/sample-repo a small polyglot repository for demos and tests
 ### Requirements
 
 - Python 3.10+
-- Node.js 20+ (only for the UI)
+- Node.js 20.19+ or 22.12+ (only for the UI)
 - CMake 3.20+ and a C++17 compiler (MSVC 2022, GCC 11+ or Clang 14+) for the
   native chunker — optional, see the fallback below
 
@@ -231,11 +234,13 @@ Every setting can be given as an environment variable (or in a `.env` file):
 | `CODE_RAG_MODEL_CACHE_DIR` | FastEmbed default | model cache location |
 | `CODE_RAG_VECTOR_BACKEND` | `faiss` | `faiss` or `qdrant` |
 | `CODE_RAG_QDRANT_LOCATION` | `<index>/qdrant` | `:memory:`, a local path or `http://host:6333` |
-| `CODE_RAG_QDRANT_COLLECTION` | `code_chunks` | collection name |
+| `CODE_RAG_QDRANT_COLLECTION` | one per repository | collection name |
 | `CODE_RAG_CORS_ORIGINS` | Vite dev server | JSON list of allowed origins |
 
-Changing the embedder, the model or the vector backend is detected on the next
-run and the index is rebuilt automatically.
+Changing the embedder, the model, the vector backend or the chunk size is
+detected on the next run and the index is rebuilt automatically. The same
+happens after a run that failed half-way, so the vectors and the chunk table
+never drift apart.
 
 ### Using Qdrant
 
@@ -246,7 +251,8 @@ CODE_RAG_VECTOR_BACKEND=qdrant CODE_RAG_QDRANT_LOCATION=http://localhost:6333 \
   code-rag index --repo path/to/repo
 ```
 
-Without a server, Qdrant runs embedded in `<index>/qdrant`.
+Without a server, Qdrant runs embedded in `<index>/qdrant`. Each repository
+gets its own collection, so several repositories can share one server.
 
 ## Testing
 
@@ -271,8 +277,8 @@ Python 3.10 and 3.12, and type-checks, tests and builds the UI.
 
 - The native chunker processes a whole batch of files in one process start,
   streaming JSON Lines back to Python.
-- Re-indexing an unchanged repository only stats files; nothing is parsed or
-  embedded.
+- Re-indexing an unchanged repository only stats each file and reads its first
+  8 KB (binary detection); nothing is parsed or embedded.
 - Embeddings are computed in batches; FAISS uses exact inner-product search over
   normalised vectors (cosine similarity), which stays fast up to hundreds of
   thousands of chunks. The `VectorStore` interface leaves room for an
