@@ -34,7 +34,8 @@ class ChunkingRules:
 class LanguageCatalog:
     """Registry of supported languages, looked up by name or file extension."""
 
-    def __init__(self, languages: list[LanguageSpec], rules: ChunkingRules) -> None:
+    def __init__(self, languages: list[LanguageSpec], rules: ChunkingRules, version: int = 1) -> None:
+        self.version = version
         self._by_name = {spec.name: spec for spec in languages}
         self._by_extension = {ext: spec for spec in languages for ext in spec.extensions}
         self.rules = rules
@@ -58,7 +59,7 @@ class LanguageCatalog:
             )
             for name, node in document["languages"].items()
         ]
-        return cls(languages, rules)
+        return cls(languages, rules, int(document["version"]))
 
     @classmethod
     def load(cls, path: Path | None = None) -> LanguageCatalog:

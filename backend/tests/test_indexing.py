@@ -126,6 +126,58 @@ def test_switching_embedder_rebuilds_the_index(sample_repo: Path) -> None:
         second.close()
 
 
+def test_renaming_a_class_re_embeds_its_methods(container: Container, sample_repo: Path,
+                                                counting_embedder: CountingEmbedder) -> None:
+    container.indexing.index(sample_repo)
+    counting_embedder.embedded.clear()
+    service = sample_repo / "inventory" / "service.py"
+    service.write_text(service.read_text("utf-8").replace("class InventoryService:", "class StockService:"),
+                       encoding="utf-8")
+    touch_later(service)
+    report = container.indexing.index(sample_repo)
+    # The class is larger than the chunk limit, so its methods are separate chunks
+    # whose symbols (and therefore vectors) change with the class name.
+    assert report.chunks_embedded >= 5
+    assert any(text.startswith("python function StockService.reserve") for text in counting_embedder.embedded)
+
+
+def test_a_failed_run_invalidates_the_index(sample_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    embedder = CountingEmbedder()
+    container = make_container(sample_repo, embedder)
+    try:
+        container.indexing.index(sample_repo)
+        pricing = sample_repo / "inventory" / "pricing.py"
+        pricing.write_text(pricing.read_text("utf-8") + "\n\ndef extra():\n    return 1\n", encoding="utf-8")
+        touch_later(pricing)
+
+        def broken(texts):  # type: ignore[no-untyped-def]
+            raise RuntimeError("embedding backend crashed")
+
+        monkeypatch.setattr(embedder, "embed_documents", broken)
+        with pytest.raises(RuntimeError):
+            container.indexing.index(sample_repo)
+        monkeypatch.undo()
+
+        # SQLite rolled back while vectors were already touched: everything is rebuilt.
+        report = container.indexing.index(sample_repo)
+        assert report.files_added == 8
+        assert container.vectors.count() == container.chunks.count()
+    finally:
+        container.close()
+
+
+def test_changing_the_chunk_size_rechunks_every_file(sample_repo: Path) -> None:
+    first = make_container(sample_repo, HashingEmbedder())
+    first.indexing.index(sample_repo)
+    first.close()
+
+    second = make_container(sample_repo, HashingEmbedder(), max_chunk_bytes=300)
+    try:
+        assert second.indexing.index(sample_repo).files_added == 8
+    finally:
+        second.close()
+
+
 def test_chunker_failures_are_reported_and_retried(sample_repo: Path, counting_embedder: CountingEmbedder,
                                                    monkeypatch: pytest.MonkeyPatch) -> None:
     container = make_container(sample_repo, counting_embedder)

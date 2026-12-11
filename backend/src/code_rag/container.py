@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from typing import Any
 
@@ -60,8 +61,11 @@ def build_container(settings: Settings, embedder: Embedder | None = None) -> Con
     catalog = default_catalog()
     chunker = create_chunker(settings.chunker, settings.chunker_bin, settings.max_chunk_bytes)
     embedder = embedder or create_embedder(settings.embedder, settings.embedding_model, settings.model_cache_dir)
+    # One Qdrant collection per repository, so several repositories can share a server.
+    collection = settings.qdrant_collection or "code_chunks_" + hashlib.sha1(
+        str(settings.repo_path).encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
     vectors = create_vector_store(settings.vector_backend, index_dir, embedder.dimension,
-                                  settings.qdrant_location, settings.qdrant_collection)
+                                  settings.qdrant_location, collection)
 
     database = SqliteDatabase(index_dir / "index.sqlite3")
     chunks = SqliteChunkRepository(database)
@@ -69,7 +73,9 @@ def build_container(settings: Settings, embedder: Embedder | None = None) -> Con
     stores = IndexStores(vectors, chunks, manifest, SqliteIndexMetadata(database), database)
 
     scanner = RepositoryScanner(catalog, max_file_bytes=settings.max_file_bytes)
-    indexing = IndexingService(scanner, chunker, embedder, stores, batch_size=settings.embed_batch_size)
+    chunking_signature = f"spec-{catalog.version}|max-{settings.max_chunk_bytes or catalog.rules.max_bytes}"
+    indexing = IndexingService(scanner, chunker, embedder, stores, batch_size=settings.embed_batch_size,
+                               chunking_signature=chunking_signature)
     search = SearchService(embedder, vectors, chunks)
     jobs = IndexJobRunner(indexing, settings.repo_path)
     return Container(settings, chunker, embedder, vectors, chunks, manifest, database, indexing, search, jobs)

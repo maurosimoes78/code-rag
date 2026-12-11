@@ -70,21 +70,28 @@ class IndexStores:
 
 class IndexingService:
     def __init__(self, scanner: RepositoryScanner, chunker: Chunker, embedder: Embedder,
-                 stores: IndexStores, batch_size: int = 64) -> None:
+                 stores: IndexStores, batch_size: int = 64, chunking_signature: str = "") -> None:
+        """``chunking_signature`` identifies the chunking rules (spec version, size limit):
+        when it changes, every file must be chunked again."""
         self._scanner = scanner
+        self._chunking_signature = chunking_signature
         self._chunker = chunker
         self._embedder = embedder
         self._stores = stores
         self._batch_size = batch_size
 
     def _ensure_compatible(self) -> None:
-        """Vectors from another embedder or backend are meaningless here: start over."""
+        """Vectors from another embedder, backend or chunking regime are meaningless here: start over."""
         metadata = self._stores.metadata
-        signature = f"{self._embedder.name}|{self._embedder.dimension}|{self._stores.vectors.name}"
+        signature = "|".join((self._embedder.name, str(self._embedder.dimension),
+                              self._stores.vectors.name, self._chunking_signature))
         if metadata.get("signature") != signature:
-            self._stores.vectors.reset()
-            self._stores.unit_of_work.clear()
+            self._invalidate()
             metadata.set("signature", signature)
+
+    def _invalidate(self) -> None:
+        self._stores.vectors.reset()
+        self._stores.unit_of_work.clear()
 
     def index(self, root: Path, observer: IndexObserver | None = None) -> IndexReport:
         observer = observer or NullObserver()
@@ -95,11 +102,17 @@ class IndexingService:
         report.files_scanned = len(scanned)
         observer.on_started(len(scanned))
 
-        with self._stores.unit_of_work.transaction():
-            pending = self._detect_changes(scanned, report, observer)
-            self._remove_deleted({f.source.path for f in scanned}, report, observer)
-            self._index_files(pending, report, observer)
-            self._stores.vectors.flush()
+        try:
+            with self._stores.unit_of_work.transaction():
+                pending = self._detect_changes(scanned, report, observer)
+                self._remove_deleted({f.source.path for f in scanned}, report, observer)
+                self._index_files(pending, report, observer)
+                self._stores.vectors.flush()
+        except BaseException:
+            # SQLite rolled back, but vector writes may already be applied: the two
+            # stores no longer agree, so drop both and let the next run rebuild.
+            self._invalidate()
+            raise
 
         report.seconds = round(time.perf_counter() - started, 3)
         observer.on_finished()

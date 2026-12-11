@@ -41,8 +41,10 @@ class FileChunks:
 class Chunk:
     """An indexed chunk.
 
-    The id is content-addressed (path + text + occurrence), so a chunk that only
-    moved inside its file keeps its id and does not need to be embedded again.
+    The id is content-addressed over everything that gets embedded (path,
+    language, kind, symbol and text) plus an occurrence counter for duplicates,
+    so a chunk that only moved inside its file keeps its id and its vector,
+    while a renamed one is embedded again.
     """
 
     id: str
@@ -55,9 +57,9 @@ class Chunk:
     text: str
 
     @staticmethod
-    def make_id(path: str, text: str, occurrence: int) -> str:
+    def make_id(path: str, language: str, raw: RawChunk, occurrence: int) -> str:
         digest = hashlib.sha1(usedforsecurity=False)
-        for part in (path, text, str(occurrence)):
+        for part in (path, language, raw.kind, raw.symbol, raw.text, str(occurrence)):
             digest.update(part.encode("utf-8"))
             digest.update(b"\0")
         return digest.hexdigest()
@@ -65,14 +67,15 @@ class Chunk:
     @classmethod
     def from_file(cls, file_chunks: FileChunks) -> list[Chunk]:
         """Assigns ids to the raw chunks of one file."""
-        seen: dict[str, int] = {}
+        seen: dict[tuple[str, str, str], int] = {}
         result: list[Chunk] = []
         for raw in file_chunks.chunks:
-            occurrence = seen.get(raw.text, 0)
-            seen[raw.text] = occurrence + 1
+            key = (raw.kind, raw.symbol, raw.text)
+            occurrence = seen.get(key, 0)
+            seen[key] = occurrence + 1
             result.append(
                 cls(
-                    id=cls.make_id(file_chunks.path, raw.text, occurrence),
+                    id=cls.make_id(file_chunks.path, file_chunks.language, raw, occurrence),
                     path=file_chunks.path,
                     language=file_chunks.language,
                     kind=raw.kind,

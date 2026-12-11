@@ -31,7 +31,7 @@ class Settings(BaseSettings):
 
     vector_backend: VectorBackend = VectorBackend.FAISS
     qdrant_location: str | None = None
-    qdrant_collection: str = "code_chunks"
+    qdrant_collection: str | None = Field(default=None, description="Default: one collection per repository")
 
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     static_dir: Path | None = Field(default=None, description="Built frontend to serve at /")
