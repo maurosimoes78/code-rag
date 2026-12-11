@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    name: Native chunker (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S native -B build/native -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build/native --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build/native -C Release --output-on-failure
+      - name: Upload binary
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: code-chunker-linux
+          path: build/native/code-chunker
+          retention-days: 3
+
+  backend:
+    name: Backend (Python ${{ matrix.python }})
+    needs: native
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - uses: actions/download-artifact@v4
+        with:
+          name: code-chunker-linux
+          path: bin
+      - name: Install
+        run: |
+          chmod +x bin/code-chunker
+          python -m pip install --upgrade pip
+          pip install -e "backend[dev,qdrant]"
+      - name: Lint
+        run: ruff check backend/src backend/tests
+      - name: Test (native and Python chunkers)
+        working-directory: backend
+        env:
+          CODE_RAG_CHUNKER_BIN: ${{ github.workspace }}/bin/code-chunker
+          CODE_RAG_REQUIRE_NATIVE: "1"
+        run: pytest
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
