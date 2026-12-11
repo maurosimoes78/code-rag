@@ -38,8 +38,19 @@ class FastEmbedEmbedder:
     @property
     def dimension(self) -> int:
         if self._dimension is None:
-            self._dimension = int(self.embed_query("dimension probe").shape[0])
+            self._dimension = self._declared_dimension() or int(self.embed_query("dimension probe").shape[0])
         return self._dimension
+
+    def _declared_dimension(self) -> int | None:
+        """Reads the dimension from FastEmbed's model catalogue, without loading the model."""
+        try:
+            from fastembed import TextEmbedding
+        except ImportError:  # pragma: no cover - depends on the environment
+            return None
+        for description in TextEmbedding.list_supported_models():
+            if description.get("model") == self._model_name:
+                return int(description["dim"])
+        return None
 
     def _load(self) -> Any:
         if self._model is None:
