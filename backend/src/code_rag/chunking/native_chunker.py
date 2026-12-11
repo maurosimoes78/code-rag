@@ -53,18 +53,24 @@ class NativeChunker:
         return command
 
     def _run_batch(self, batch: Sequence[SourceFile]) -> Iterator[FileChunks]:
-        by_path = {str(file.absolute_path): file for file in batch}
-        stdin = "\n".join(by_path).encode("utf-8")
+        # The protocol is one path per line, so a name containing a newline cannot be sent.
+        sendable = [file for file in batch if "\n" not in str(file.absolute_path)]
+        for file in batch:
+            if "\n" in str(file.absolute_path):
+                yield FileChunks(file.path, file.language, error="file name contains a newline")
+        if not sendable:
+            return
+        # os.fsencode keeps names that are not valid UTF-8 byte-exact on POSIX.
+        stdin = b"\n".join(os.fsencode(file.absolute_path) for file in sendable)
         completed = subprocess.run(self._command(), input=stdin, capture_output=True, check=False)
         if completed.returncode != 0:
             raise NativeChunkerError(completed.stderr.decode("utf-8", errors="replace").strip())
-        for line in completed.stdout.splitlines():
-            if not line.strip():
-                continue
+        lines = [line for line in completed.stdout.splitlines() if line.strip()]
+        if len(lines) != len(sendable):
+            raise NativeChunkerError(f"expected {len(sendable)} results, got {len(lines)}")
+        # Results come back in input order, which avoids matching on re-encoded paths.
+        for source, line in zip(sendable, lines, strict=True):
             document = json.loads(line)
-            source = by_path.get(document["path"])
-            if source is None:
-                raise NativeChunkerError(f"unexpected path in output: {document['path']}")
             if document.get("error"):
                 yield FileChunks(source.path, source.language, error=document["error"])
                 continue
