@@ -1,6 +1,7 @@
 #include "codechunker/syntax_chunker.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <stdexcept>
 #include <string>

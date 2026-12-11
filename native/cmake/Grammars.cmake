@@ -3,7 +3,7 @@
 #
 # Each entry has the form "<name>|<repository url>|<tag>|<source dir>".
 function(codechunker_add_grammars GRAMMAR_ENTRIES)
-  set(grammar_sources "")
+  set(grammar_objects "")
   foreach(entry IN LISTS GRAMMAR_ENTRIES)
     string(REPLACE "|" ";" fields "${entry}")
     list(GET fields 0 name)
@@ -21,17 +21,25 @@ function(codechunker_add_grammars GRAMMAR_ENTRIES)
     endif()
 
     set(grammar_src "${grammar_${name}_SOURCE_DIR}/${source_dir}")
-    list(APPEND grammar_sources "${grammar_src}/parser.c")
+    set(sources "${grammar_src}/parser.c")
     if(EXISTS "${grammar_src}/scanner.c")
-      list(APPEND grammar_sources "${grammar_src}/scanner.c")
+      list(APPEND sources "${grammar_src}/scanner.c")
     endif()
+
+    # One object library per grammar: each needs its own `tree_sitter/parser.h`
+    # on the include path (shared headers such as TypeScript's common/scanner.h
+    # include it without a relative path).
+    add_library(grammar_${name}_objects OBJECT ${sources})
+    target_include_directories(grammar_${name}_objects PRIVATE "${grammar_src}")
+    set_target_properties(grammar_${name}_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    if(MSVC)
+      target_compile_options(grammar_${name}_objects PRIVATE /W0 /utf-8 /bigobj)
+    else()
+      target_compile_options(grammar_${name}_objects PRIVATE -w)
+    endif()
+    list(APPEND grammar_objects "$<TARGET_OBJECTS:grammar_${name}_objects>")
   endforeach()
 
-  add_library(codechunker_grammars STATIC ${grammar_sources})
-  target_link_libraries(codechunker_grammars PRIVATE tree_sitter_core)
-  if(MSVC)
-    target_compile_options(codechunker_grammars PRIVATE /W0 /utf-8 /bigobj)
-  else()
-    target_compile_options(codechunker_grammars PRIVATE -w)
-  endif()
+  add_library(codechunker_grammars STATIC ${grammar_objects})
+  set_target_properties(codechunker_grammars PROPERTIES LINKER_LANGUAGE C)
 endfunction()
