@@ -39,6 +39,16 @@ def test_native_and_python_chunkers_agree(native_binary: Path, max_bytes: int) -
         assert native[path] == python[path], path
 
 
+def test_deeply_nested_expressions_do_not_overflow(native_binary: Path, tmp_path: Path) -> None:
+    source = tmp_path / "deep.py"
+    source.write_text("total = " + " + ".join(["1"] * 5000) + "\n\ndef f():\n    return total\n", encoding="utf-8")
+    files = [SourceFile("deep.py", source, "python")]
+    [native] = NativeChunker(native_binary).chunk_files(files)
+    [python] = TreeSitterChunker().chunk_files(files)
+    assert native.error is None and native == python
+    assert [c.symbol for c in python.chunks] == ["", "f"]
+
+
 def test_native_reports_errors_per_file(native_binary: Path, tmp_path: Path) -> None:
     good = tmp_path / "ok.py"
     good.write_text("def f():\n    pass\n", encoding="utf-8")

@@ -83,12 +83,16 @@ class _ChunkBuilder:
         return node.type not in self._language.require_body or node.child_by_field_name("body") is not None
 
     def _definitions_in(self, node: Node) -> list[Node]:
+        """Definitions reachable from ``node`` without crossing another definition,
+        in source order. Iterative, so deeply nested expressions cannot overflow."""
         found: list[Node] = []
-        for child in node.named_children:
+        stack = list(reversed(node.named_children))
+        while stack:
+            child = stack.pop()
             if self._is_definition(child):
                 found.append(child)
             else:
-                found.extend(self._definitions_in(child))
+                stack.extend(reversed(child.named_children))
         return found
 
     def _owner(self, node: Node) -> Node:
@@ -259,7 +263,7 @@ class TreeSitterChunker:
         for file in files:
             try:
                 chunks = self.chunk_source(file.absolute_path.read_bytes(), file.language)
-            except (OSError, ValueError, KeyError) as error:
+            except (OSError, ValueError, KeyError, RecursionError) as error:
                 yield FileChunks(file.path, file.language, error=str(error))
                 continue
             yield FileChunks(file.path, file.language, tuple(chunks))

@@ -69,20 +69,22 @@ private:
         return language_.require_body.count(type) == 0 || !ts_node_is_null(field(node, "body"));
     }
 
-    // Definitions reachable from `node` without crossing another definition.
-    void collect_definitions(TSNode node, std::vector<TSNode>& out) const {
-        for (const TSNode child : named_children(node)) {
-            if (is_definition(child)) {
-                out.push_back(child);
-            } else {
-                collect_definitions(child, out);
-            }
-        }
-    }
-
+    // Definitions reachable from `node` without crossing another definition, in
+    // source order. Iterative, so deeply nested expressions cannot overflow the stack.
     [[nodiscard]] std::vector<TSNode> definitions_in(TSNode node) const {
         std::vector<TSNode> found;
-        collect_definitions(node, found);
+        auto children = named_children(node);
+        std::vector<TSNode> stack(children.rbegin(), children.rend());
+        while (!stack.empty()) {
+            const TSNode child = stack.back();
+            stack.pop_back();
+            if (is_definition(child)) {
+                found.push_back(child);
+            } else {
+                children = named_children(child);
+                stack.insert(stack.end(), children.rbegin(), children.rend());
+            }
+        }
         return found;
     }
 
