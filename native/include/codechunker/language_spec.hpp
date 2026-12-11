@@ -29,6 +29,12 @@ struct LanguageSpec {
 struct ChunkingRules {
     std::size_t max_bytes = 1500;
     std::unordered_set<std::string> comment_types;
+    // Nodes that wrap a definition (`export ...`, `template <...>`): the chunk
+    // starts at the wrapper so it keeps the prefix and the doc comment above it.
+    std::unordered_set<std::string> wrapper_types;
+    // Definitions that are split into their members whatever their size
+    // (a namespace is a scope, not a unit of meaning).
+    std::unordered_set<std::string> always_expand;
     std::vector<std::string> name_fields;
     std::unordered_set<std::string> name_types;
 };

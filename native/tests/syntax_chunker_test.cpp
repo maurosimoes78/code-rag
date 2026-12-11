@@ -136,6 +136,25 @@ TEST(SyntaxChunker, ResolvesQualifiedCppNamesAndSkipsForwardDeclarations) {
     EXPECT_EQ(header->text, "namespace geo {\nclass Shape;");
 }
 
+TEST(SyntaxChunker, NamespacesAreAlwaysExpanded) {
+    const auto chunks = chunk("cpp", "namespace util {\nint one() { return 1; }\n}\n");
+    ASSERT_EQ(chunks.size(), 2u);
+    EXPECT_EQ(chunks[0].kind, "namespace");
+    EXPECT_EQ(chunks[0].text, "namespace util {");
+    EXPECT_EQ(chunks[1].symbol, "util.one");
+}
+
+TEST(SyntaxChunker, WrappersKeepTheirPrefixAndDocComment) {
+    const auto cpp = chunk("cpp", "// A box.\ntemplate <typename T>\nclass Box { T value; };\n");
+    ASSERT_EQ(cpp.size(), 1u);
+    EXPECT_EQ(cpp.front().symbol, "Box");
+    EXPECT_EQ(cpp.front().start_line, 1u);
+
+    const auto js = chunk("javascript", "/** Adds. */\nexport function add(a, b) {\n  return a + b;\n}\n");
+    ASSERT_EQ(js.size(), 1u);
+    EXPECT_EQ(js.front().text.rfind("/** Adds. */\nexport function", 0), 0u);
+}
+
 TEST(SyntaxChunker, ChunksJavaScriptTypeScriptGoAndJava) {
     const auto js = chunk("javascript", "export function add(a, b) {\n  return a + b;\n}\n");
     ASSERT_EQ(js.size(), 1u);

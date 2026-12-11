@@ -42,6 +42,12 @@ LanguageRegistry LanguageRegistry::from_json(std::string_view json_text, const G
     for (const auto& type : document.at("comment_types")) {
         registry.rules_.comment_types.insert(type.get<std::string>());
     }
+    for (const auto& type : document.at("wrapper_types")) {
+        registry.rules_.wrapper_types.insert(type.get<std::string>());
+    }
+    for (const auto& type : document.at("always_expand")) {
+        registry.rules_.always_expand.insert(type.get<std::string>());
+    }
     for (const auto& type : document.at("name_types")) {
         registry.rules_.name_types.insert(type.get<std::string>());
     }

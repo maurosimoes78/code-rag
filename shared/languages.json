@@ -2,6 +2,8 @@
   "version": 1,
   "max_bytes_default": 1500,
   "comment_types": ["comment", "line_comment", "block_comment"],
+  "wrapper_types": ["template_declaration", "export_statement"],
+  "always_expand": ["namespace_definition"],
   "name_fields": ["name", "declarator", "definition"],
   "name_types": [
     "identifier",

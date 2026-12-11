@@ -144,8 +144,19 @@ private:
         return resolve_name(children.front(), depth + 1);
     }
 
-    // Inclusive 0-based line range of a definition, leading comments included.
-    [[nodiscard]] std::pair<std::size_t, std::size_t> definition_range(TSNode node) const {
+    // The outermost wrapper (export/template) around a definition, or the definition itself.
+    [[nodiscard]] TSNode anchor(TSNode node) const {
+        TSNode parent = ts_node_parent(node);
+        while (!ts_node_is_null(parent) && rules_.wrapper_types.count(ts_node_type(parent)) != 0) {
+            node = parent;
+            parent = ts_node_parent(node);
+        }
+        return node;
+    }
+
+    // Inclusive 0-based line range of a definition, wrappers and leading comments included.
+    [[nodiscard]] std::pair<std::size_t, std::size_t> definition_range(TSNode definition) const {
+        const TSNode node = anchor(definition);
         std::size_t first = ts_node_start_point(node).row;
         std::size_t last = ts_node_end_point(node).row;
         if (ts_node_end_point(node).column == 0 && last > first) {
@@ -196,7 +207,9 @@ private:
             const std::string symbol = scope.empty() ? name : scope + "." + name;
             const std::string def_kind = kind_of(definition);
             const TSNode body_owner = owner(definition);
-            if (text_.size(def_first, def_last) > rules_.max_bytes && !definitions_in(body_owner).empty()) {
+            const bool too_big = text_.size(def_first, def_last) > rules_.max_bytes ||
+                                 rules_.always_expand.count(ts_node_type(definition)) != 0;
+            if (too_big && !definitions_in(body_owner).empty()) {
                 expand(body_owner, def_first, def_last, symbol, def_kind, false);
             } else {
                 emit(def_kind, symbol, def_first, def_last);
