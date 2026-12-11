@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "max_bytes_default": 1500,
+  "comment_types": ["comment", "line_comment", "block_comment"],
+  "name_fields": ["name", "declarator", "definition"],
+  "name_types": [
+    "identifier",
+    "type_identifier",
+    "field_identifier",
+    "property_identifier",
+    "private_property_identifier",
+    "qualified_identifier",
+    "namespace_identifier",
+    "destructor_name",
+    "operator_name"
+  ],
+  "languages": {
+    "python": {
+      "extensions": [".py", ".pyi"],
+      "definitions": {
+        "class_definition": "class",
+        "function_definition": "function",
+        "decorated_definition": "@definition"
+      },
+      "require_body": []
+    },
+    "javascript": {
+      "extensions": [".js", ".mjs", ".cjs", ".jsx"],
+      "definitions": {
+        "class_declaration": "class",
+        "function_declaration": "function",
+        "generator_function_declaration": "function",
+        "method_definition": "method"
+      },
+      "require_body": []
+    },
+    "typescript": {
+      "extensions": [".ts", ".mts", ".cts"],
+      "definitions": {
+        "class_declaration": "class",
+        "abstract_class_declaration": "class",
+        "interface_declaration": "interface",
+        "enum_declaration": "enum",
+        "function_declaration": "function",
+        "generator_function_declaration": "function",
+        "method_definition": "method"
+      },
+      "require_body": []
+    },
+    "cpp": {
+      "extensions": [".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx", ".h", ".c"],
+      "definitions": {
+        "class_specifier": "class",
+        "struct_specifier": "struct",
+        "namespace_definition": "namespace",
+        "function_definition": "function"
+      },
+      "require_body": ["class_specifier", "struct_specifier", "namespace_definition"]
+    },
+    "go": {
+      "extensions": [".go"],
+      "definitions": {
+        "function_declaration": "function",
+        "method_declaration": "method",
+        "type_declaration": "type"
+      },
+      "require_body": []
+    },
+    "java": {
+      "extensions": [".java"],
+      "definitions": {
+        "class_declaration": "class",
+        "interface_declaration": "interface",
+        "enum_declaration": "enum",
+        "record_declaration": "record",
+        "method_declaration": "method",
+        "constructor_declaration": "constructor"
+      },
+      "require_body": []
+    }
+  }
+}
